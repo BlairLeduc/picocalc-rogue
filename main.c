@@ -7,7 +7,7 @@
 #include "pico/rand.h"
 
 #include <drivers/audio.h>
-#include <drivers/fat32.h>
+#include <drivers/filesystem.h>
 #include <drivers/font.h>
 #include <drivers/lcd.h>
 #include <drivers/southbridge.h>
@@ -20,6 +20,9 @@
 
 #if PICO_RP2350
 #include "picocalc_shell.h"
+#ifdef PICOCALC_ROGUE_BLUETOOTH
+#include "btkbd.h"
+#endif
 #endif
 
 extern int rogue_main(int argc, char **argv, char **envp);
@@ -172,7 +175,10 @@ int main(int argc, char **argv, char **envp)
     sb_init();
     audio_init();
     lcd_init();
-    fat32_init();
+    fs_init();
+#ifdef PICOCALC_ROGUE_BLUETOOTH
+    btkbd_init();   // the paired Bluetooth keyboard's keys come through sb_read_keyboard()
+#endif
     set_clock();
 
     // poll every 100 ms for key events
@@ -247,14 +253,7 @@ int main(int argc, char **argv, char **envp)
     strcpy(file_name, home);
     strcat(file_name, "rogue.save");
 
-    fat32_file_t file;
-    bool found_save = false;
-    if (fat32_open(&file, file_name) == FAT32_OK)
-    {
-        // File opened successfully
-        fat32_close(&file);
-        found_save = true;
-    }
+    bool found_save = f_stat(file_name, NULL) == FR_OK;
 
     // New Game | Continue | Exit
     int items[3];
