@@ -176,7 +176,6 @@ int main(int argc, char **argv, char **envp)
     audio_init();
     lcd_init();
     fs_init();
-    f_mkdir("/Rogue");  // its scores, saved game and settings live here (FR_EXIST if it's there)
 #ifdef PICOCALC_ROGUE_BLUETOOTH
     btkbd_init();   // the paired Bluetooth keyboard's keys come through sb_read_keyboard()
 #endif
@@ -198,7 +197,11 @@ int main(int argc, char **argv, char **envp)
     lcd_set_font(&font_5x10);
     snprintf(buffer, sizeof(buffer), "Version %s", release);
     lcd_putstr((64 - strlen(buffer)) >> 1, 4, buffer);
+#ifdef PICOCALC_ROGUE_BLUETOOTH
+    snprintf(buffer, sizeof(buffer), "PicoCalc v%s-bt Port Copyright 2025 Blair Leduc", PICOCALC_ROGUE_VERSION);
+#else
     snprintf(buffer, sizeof(buffer), "PicoCalc v%s Port Copyright 2025 Blair Leduc", PICOCALC_ROGUE_VERSION);
+#endif
     lcd_putstr((64 - strlen(buffer)) >> 1, 5, buffer);
 
     SCORE *top_ten = (SCORE *)calloc(numscores, sizeof(SCORE));
@@ -248,6 +251,17 @@ int main(int argc, char **argv, char **envp)
     int raw_level = sb_read_battery();
     snprintf(buffer, sizeof(buffer), "Battery: %d%%%s", raw_level & 0x7F, (raw_level & 0x80) ? " (Charging)" : "");
     lcd_putstr(64 - strlen(buffer), 31, buffer);
+
+    // Rogue's scores, saved game and settings live in /Rogue; make it if
+    // it isn't there. (A card can take a moment to be ready, so try for a
+    // couple of seconds; FR_EXIST means it's there already.)
+    for (int i = 0; i < 20; i++)
+    {
+        FRESULT r = f_mkdir("/Rogue");
+        if (r == FR_OK || r == FR_EXIST)
+            break;
+        sleep_ms(100);
+    }
 
     strncpy(home, md_gethomedir(), MAXSTR);
 
