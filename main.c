@@ -176,6 +176,7 @@ int main(int argc, char **argv, char **envp)
     audio_init();
     lcd_init();
     fs_init();
+    f_mkdir("/Rogue");  // its scores, saved game and settings live here (FR_EXIST if it's there)
 #ifdef PICOCALC_ROGUE_BLUETOOTH
     btkbd_init();   // the paired Bluetooth keyboard's keys come through sb_read_keyboard()
 #endif
