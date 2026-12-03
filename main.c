@@ -26,7 +26,7 @@
 #endif
 
 extern int rogue_main(int argc, char **argv, char **envp);
-extern bool on_keyboard_timer(repeating_timer_t *rt);
+extern void PDC_set_keyboard_binary(bool on);
 extern repeating_timer_t key_timer;
 extern bool PDC_check_key(void);
 extern int PDC_get_key(void);
@@ -182,7 +182,7 @@ int main(int argc, char **argv, char **envp)
     set_clock();
 
     // poll every 100 ms for key events
-    add_repeating_timer_ms(100, on_keyboard_timer, NULL, &key_timer);
+    PDC_set_keyboard_binary(true);   // starts the timer once (curses' start-up would start a second)
 
     lcd_enable_cursor(false);
     lcd_set_font(&font_8x10);

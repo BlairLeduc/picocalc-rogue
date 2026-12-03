@@ -10,12 +10,14 @@ static volatile uint16_t rx_head = 0;
 static volatile uint16_t rx_tail = 0;
 static volatile bool flush = false;
 
-// Key repeat: a key held down repeats after REPEAT_DELAY ticks of the
-// 100 ms keyboard timer, then on every tick (ten a second)
-#define REPEAT_DELAY 4
-static uint8_t held_code = 0; // the key held down (its code), or 0
-static uint16_t held_ch = 0;  // what it typed
-static int held_ticks = 0;
+// Key repeat, timed by the clock (not by counting the timer's ticks): a key
+// held down repeats after REPEAT_DELAY_MS, then every REPEAT_EVERY_MS.
+// Half a second, then ten a second, as a PC keyboard's default.
+#define REPEAT_DELAY_MS 500
+#define REPEAT_EVERY_MS 100
+static uint8_t held_code = 0;     // the key held down (its code), or 0
+static uint16_t held_ch = 0;      // what it typed
+static absolute_time_t next_repeat;
 
 static void put_key(uint16_t ch)
 {
@@ -145,7 +147,7 @@ bool on_keyboard_timer(repeating_timer_t *rt)
                         // h, j, k and l), not Enter, Esc or the F keys
                         held_code = (ch >= 0x20 && ch < 0x7F) ? key_code : 0;
                         held_ch = ch;
-                        held_ticks = 0;
+                        next_repeat = make_timeout_time_ms(REPEAT_DELAY_MS);
                     }
                 }
 
@@ -170,9 +172,10 @@ bool on_keyboard_timer(repeating_timer_t *rt)
         }
     } while (key_state != 0);
 
-    if (held_code && ++held_ticks >= REPEAT_DELAY)
+    if (held_code && time_reached(next_repeat))
     {
         put_key(held_ch);
+        next_repeat = make_timeout_time_ms(REPEAT_EVERY_MS);
     }
 
     return true; // continue the timer
