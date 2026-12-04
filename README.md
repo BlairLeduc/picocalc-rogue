@@ -70,3 +70,18 @@ before you hit something or come across an item or monster next to your
 path. This modifier does work with the arrow keys.
 
 To get started, read the [A Guide to the Dungeons of Doom](GUIDE.md).
+
+Holding a key down repeats it, after half a second, ten times a second.
+
+# A Bluetooth keyboard
+
+With a Pico 2 W in the PicoCalc, `picocalc-rogue-bt.uf2` takes a Bluetooth
+keyboard alongside the PicoCalc's own, which makes the diagonals much easier.
+Pair the keyboard once with **btpair**, from
+[picocalc-extras](https://github.com/ctorkildson-netizen/picocalc-extras/releases);
+the pairing is kept on the SD card, and Rogue connects to the keyboard by
+itself a few seconds after it starts (sooner if you press a key on it).
+Every game starts the Pico afresh, so the keyboard reconnects after each one.
+
+To build it: `cmake -DPICOCALC_ROGUE_BLUETOOTH=ON ...`. The plain build, for
+any Pico 2, is unchanged.

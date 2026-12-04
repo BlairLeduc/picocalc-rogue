@@ -9,6 +9,32 @@ static volatile uint16_t rx_buffer[KBD_BUFFER_SIZE];
 static volatile uint16_t rx_head = 0;
 static volatile uint16_t rx_tail = 0;
 static volatile bool flush = false;
+
+// Key repeat, timed by the clock (not by counting the timer's ticks): a key
+// held down repeats after REPEAT_DELAY_MS, then every REPEAT_EVERY_MS.
+// Half a second, then ten a second, as a PC keyboard's default.
+#define REPEAT_DELAY_MS 500
+#define REPEAT_EVERY_MS 100
+static uint8_t held_code = 0;     // the key held down (its code), or 0
+static uint16_t held_ch = 0;      // what it typed
+static absolute_time_t next_repeat;
+
+static void put_key(uint16_t ch)
+{
+    uint16_t next_head = (rx_head + 1) & (KBD_BUFFER_SIZE - 1);
+    if (next_head == rx_tail)
+        return; // full
+    rx_buffer[rx_head] = ch;
+    rx_head = next_head;
+}
+
+// the same key, whichever side of Shift it was let go on ('l' down, 'L' up)
+static bool same_key(uint8_t a, uint8_t b)
+{
+    if (a >= 'A' && a <= 'Z') a += 'a' - 'A';
+    if (b >= 'A' && b <= 'Z') b += 'a' - 'A';
+    return a == b;
+}
 repeating_timer_t key_timer;
 
 static struct
@@ -116,9 +142,12 @@ bool on_keyboard_timer(repeating_timer_t *rt)
                     uint16_t ch = _lookup_key(key_code, key_shift, key_control, false);
                     if (ch)
                     {
-                        uint16_t next_head = (rx_head + 1) & (KBD_BUFFER_SIZE - 1);
-                        rx_buffer[rx_head] = ch;
-                        rx_head = next_head;
+                        put_key(ch);
+                        // only typed characters repeat (and the arrows, as
+                        // h, j, k and l), not Enter, Esc or the F keys
+                        held_code = (ch >= 0x20 && ch < 0x7F) ? key_code : 0;
+                        held_ch = ch;
+                        next_repeat = make_timeout_time_ms(REPEAT_DELAY_MS);
                     }
                 }
 
@@ -135,9 +164,19 @@ bool on_keyboard_timer(repeating_timer_t *rt)
                 {
                     key_shift = false;
                 }
+                else if (held_code && same_key(key_code, held_code))
+                {
+                    held_code = 0;
+                }
             }
         }
     } while (key_state != 0);
+
+    if (held_code && time_reached(next_repeat))
+    {
+        put_key(held_ch);
+        next_repeat = make_timeout_time_ms(REPEAT_EVERY_MS);
+    }
 
     return true; // continue the timer
 }

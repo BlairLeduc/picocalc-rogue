@@ -23,7 +23,12 @@ if (EXISTS ${picoVscode})
     include(${picoVscode})
 endif()
 # ====================================================================================
-set(PICO_BOARD pico2 CACHE STRING "Board type")
+option(PICOCALC_ROGUE_BLUETOOTH "Build picocalc-rogue-bt, with a Bluetooth keyboard (Pico 2 W)" OFF)
+if (PICOCALC_ROGUE_BLUETOOTH)
+    set(PICO_BOARD pico2_w CACHE STRING "Board type")
+else()
+    set(PICO_BOARD pico2 CACHE STRING "Board type")
+endif()
 # Not cached, so a change here reaches existing build directories;
 # -DPICOCALC_ROGUE_VERSION=x.y still overrides it
 if (NOT DEFINED PICOCALC_ROGUE_VERSION)
@@ -42,13 +47,20 @@ pico_sdk_init()
 set(STARTER_KIT_SOURCES
     modules/picocalc-text-starter/drivers/audio.c
     modules/picocalc-text-starter/drivers/clib.c
-    modules/picocalc-text-starter/drivers/fat32.c
     modules/picocalc-text-starter/drivers/font-5x10.c
     modules/picocalc-text-starter/drivers/font-8x10.c
     modules/picocalc-text-starter/drivers/lcd.c
-    modules/picocalc-text-starter/drivers/sdcard.c
     modules/picocalc-text-starter/drivers/southbridge.c
 )
+
+# The card: ChaN's FatFs, as the text starter (v0.17) builds it
+include(${CMAKE_CURRENT_LIST_DIR}/modules/picocalc-extras/fatfs/fatfs.cmake)
+picocalc_fatfs(${CMAKE_CURRENT_LIST_DIR}/modules/picocalc-text-starter)
+
+# A Bluetooth keyboard beside the PicoCalc's own, paired once with btpair
+if (PICOCALC_ROGUE_BLUETOOTH)
+    include(${CMAKE_CURRENT_LIST_DIR}/modules/picocalc-extras/bluetooth/bluetooth.cmake)
+endif()
 
 file(GLOB PICOCALC_SOURCES CONFIGURE_DEPENDS
     picocalc/*.c
@@ -110,6 +122,12 @@ add_executable(picocalc-rogue
 
 add_dependencies(picocalc-rogue patch_rogue patch_pdcurses)
 
+if (PICOCALC_ROGUE_BLUETOOTH)
+    target_link_libraries(picocalc-rogue picocalc_btkbd)
+    target_compile_definitions(picocalc-rogue PRIVATE PICOCALC_ROGUE_BLUETOOTH=1)
+    set_target_properties(picocalc-rogue PROPERTIES OUTPUT_NAME picocalc-rogue-bt)
+endif()
+
 # A no_flash build is loaded into SRAM by UF2 Loader without touching flash
 if (PICOCALC_ROGUE_NO_FLASH)
     pico_set_binary_type(picocalc-rogue no_flash)
@@ -140,6 +158,7 @@ configure_file(
 
 # Add the standard library to the build
 target_link_libraries(picocalc-rogue
+    picocalc_fs
     pico_stdlib
     pico_printf
     pico_rand

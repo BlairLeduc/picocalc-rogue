@@ -7,3 +7,6 @@
 [submodule "modules/PDCurses"]
 	path = modules/PDCurses
 	url = https://github.com/wmcbrine/PDCurses.git
+[submodule "modules/picocalc-extras"]
+	path = modules/picocalc-extras
+	url = https://github.com/ctorkildson-netizen/picocalc-extras

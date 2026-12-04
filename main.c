@@ -7,7 +7,7 @@
 #include "pico/rand.h"
 
 #include <drivers/audio.h>
-#include <drivers/fat32.h>
+#include <drivers/filesystem.h>
 #include <drivers/font.h>
 #include <drivers/lcd.h>
 #include <drivers/southbridge.h>
@@ -20,10 +20,13 @@
 
 #if PICO_RP2350
 #include "picocalc_shell.h"
+#ifdef PICOCALC_ROGUE_BLUETOOTH
+#include "btkbd.h"
+#endif
 #endif
 
 extern int rogue_main(int argc, char **argv, char **envp);
-extern bool on_keyboard_timer(repeating_timer_t *rt);
+extern void PDC_set_keyboard_binary(bool on);
 extern repeating_timer_t key_timer;
 extern bool PDC_check_key(void);
 extern int PDC_get_key(void);
@@ -172,11 +175,14 @@ int main(int argc, char **argv, char **envp)
     sb_init();
     audio_init();
     lcd_init();
-    fat32_init();
+    fs_init();
+#ifdef PICOCALC_ROGUE_BLUETOOTH
+    btkbd_init();   // the paired Bluetooth keyboard's keys come through sb_read_keyboard()
+#endif
     set_clock();
 
     // poll every 100 ms for key events
-    add_repeating_timer_ms(100, on_keyboard_timer, NULL, &key_timer);
+    PDC_set_keyboard_binary(true);   // starts the timer once (curses' start-up would start a second)
 
     lcd_enable_cursor(false);
     lcd_set_font(&font_8x10);
@@ -191,7 +197,11 @@ int main(int argc, char **argv, char **envp)
     lcd_set_font(&font_5x10);
     snprintf(buffer, sizeof(buffer), "Version %s", release);
     lcd_putstr((64 - strlen(buffer)) >> 1, 4, buffer);
+#ifdef PICOCALC_ROGUE_BLUETOOTH
+    snprintf(buffer, sizeof(buffer), "PicoCalc v%s-bt Port Copyright 2025 Blair Leduc", PICOCALC_ROGUE_VERSION);
+#else
     snprintf(buffer, sizeof(buffer), "PicoCalc v%s Port Copyright 2025 Blair Leduc", PICOCALC_ROGUE_VERSION);
+#endif
     lcd_putstr((64 - strlen(buffer)) >> 1, 5, buffer);
 
     SCORE *top_ten = (SCORE *)calloc(numscores, sizeof(SCORE));
@@ -242,19 +252,23 @@ int main(int argc, char **argv, char **envp)
     snprintf(buffer, sizeof(buffer), "Battery: %d%%%s", raw_level & 0x7F, (raw_level & 0x80) ? " (Charging)" : "");
     lcd_putstr(64 - strlen(buffer), 31, buffer);
 
+    // Rogue's scores, saved game and settings live in /Rogue; make it if
+    // it isn't there. (A card can take a moment to be ready, so try for a
+    // couple of seconds; FR_EXIST means it's there already.)
+    for (int i = 0; i < 20; i++)
+    {
+        FRESULT r = f_mkdir("/Rogue");
+        if (r == FR_OK || r == FR_EXIST)
+            break;
+        sleep_ms(100);
+    }
+
     strncpy(home, md_gethomedir(), MAXSTR);
 
     strcpy(file_name, home);
     strcat(file_name, "rogue.save");
 
-    fat32_file_t file;
-    bool found_save = false;
-    if (fat32_open(&file, file_name) == FAT32_OK)
-    {
-        // File opened successfully
-        fat32_close(&file);
-        found_save = true;
-    }
+    bool found_save = f_stat(file_name, NULL) == FR_OK;
 
     // New Game | Continue | Exit
     int items[3];
